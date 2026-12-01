@@ -76,14 +76,15 @@ $('readStart').addEventListener('click',startReading);$('readAgain').addEventLis
 
 // Initialize only after speech state has been declared.
 load();setCwVolume();controls();
-// Die Übung läuft immer lokal. Eine Updateprüfung ist optional und zeitlich begrenzt.
+// Offline playback remains independent from the update check.
 if('serviceWorker' in navigator && location.protocol==='https:'){
-  let updateAccepted=false;
+  let updateAccepted=false, checking=false;
   const banner=$('updateBanner'),apply=$('applyUpdate'),message=$('updateText');
   const offer=reg=>{
     if(!reg.waiting||!navigator.serviceWorker.controller)return;
     message.textContent='Eine neue Testversion ist verfügbar.';
     banner.classList.remove('hidden');
+    apply.disabled=false;
     apply.onclick=()=>{
       if(playing||readActive){
         message.textContent='Bitte zuerst die laufende Übung bzw. das Vorlesen beenden und dann erneut aktualisieren.';
@@ -98,20 +99,32 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(updateAccepted)location.reload();
   });
-  navigator.serviceWorker.register('./sw.js').then(reg=>{
-    offer(reg);
-    reg.addEventListener('updatefound',()=>{
-      const worker=reg.installing;
-      if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='installed')offer(reg);});
-    });
-    const check=()=>{
-      if(!navigator.onLine)return;
-      // Eine fehlende Verbindung darf die App weder blockieren noch unterbrechen.
-      Promise.race([reg.update(),new Promise(resolve=>setTimeout(resolve,5000))]).catch(()=>{});
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+    const watch=worker=>{
+      if(!worker)return;
+      worker.addEventListener('statechange',()=>{
+        if(worker.state==='installed'||worker.state==='activated')offer(reg);
+      });
     };
+    watch(reg.installing);
+    reg.addEventListener('updatefound',()=>watch(reg.installing));
+    const check=async()=>{
+      if(!navigator.onLine||checking)return;
+      checking=true;
+      try{
+        await reg.update();
+      }catch(e){
+        // Offline mode continues without interrupting playback.
+      }finally{
+        checking=false;
+        offer(reg); // Also handle updates already waiting before this page opened.
+      }
+    };
+    offer(reg);
     check();
     window.addEventListener('online',check);
+    window.addEventListener('focus',check);
+    window.addEventListener('pageshow',check);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});
   }).catch(()=>{});
 }
-
