@@ -73,4 +73,43 @@ function pauseReading(){if(!readActive)return;if(!readPaused){readPaused=true;cl
 $('readStart').addEventListener('click',startReading);$('readAgain').addEventListener('click',startReading);$('readPause').addEventListener('click',pauseReading);$('readStop').addEventListener('click',stopReading);
 
 // Initialize only after speech state has been declared.
-load();controls();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+load();controls();
+// Die Übung läuft immer lokal. Eine Updateprüfung ist optional und zeitlich begrenzt.
+if('serviceWorker' in navigator && location.protocol==='https:'){
+  let updateAccepted=false;
+  const banner=$('updateBanner'),apply=$('applyUpdate'),message=$('updateText');
+  const offer=reg=>{
+    if(!reg.waiting||!navigator.serviceWorker.controller)return;
+    message.textContent='Eine neue Testversion wurde heruntergeladen. Du kannst sie jetzt laden.';
+    banner.classList.remove('hidden');
+    apply.onclick=()=>{
+      if(playing||readActive){
+        message.textContent='Bitte zuerst die laufende Übung bzw. das Vorlesen beenden und dann erneut aktualisieren.';
+        return;
+      }
+      updateAccepted=true;
+      apply.disabled=true;
+      message.textContent='Neue Version wird aktiviert …';
+      reg.waiting.postMessage({type:'SKIP_WAITING'});
+    };
+  };
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(updateAccepted)location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js').then(reg=>{
+    offer(reg);
+    reg.addEventListener('updatefound',()=>{
+      const worker=reg.installing;
+      if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='installed')offer(reg);});
+    });
+    const check=()=>{
+      if(!navigator.onLine)return;
+      // Eine fehlende Verbindung darf die App weder blockieren noch unterbrechen.
+      Promise.race([reg.update(),new Promise(resolve=>setTimeout(resolve,5000))]).catch(()=>{});
+    };
+    check();
+    window.addEventListener('online',check);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});
+  }).catch(()=>{});
+}
+
