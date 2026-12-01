@@ -1,4 +1,4 @@
-const CACHE='cw-trainer-test-v1-84';
+const CACHE='cw-trainer-test-v1-85';
 const ASSETS=['./','./index.html','./app.js','./manifest.webmanifest','./icon.png'];
 const inScope=url=>{const u=new URL(url);return u.origin===self.location.origin&&u.pathname.startsWith(new URL(self.registration.scope).pathname);};
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)));});
