@@ -16,7 +16,7 @@ function startNoise(){stopNoise();if(!noiseEnabled||!ctx||!playing||paused)retur
  for(let i=0;i<length;i++)data[i]=Math.random()*2-1;
  const source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;
  const high=ctx.createBiquadFilter();high.type='highpass';high.frequency.value=230;
- const low=Array.from({length:3},()=>{const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=2500;f.Q.value=Math.SQRT1_2;return f;});
+ const low=Array.from({length:5},()=>{const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=2000;f.Q.value=Math.SQRT1_2;return f;});
  noiseGain=ctx.createGain();noiseGain.gain.value=0;
  source.connect(high);let previous=high;for(const filter of low){previous.connect(filter);previous=filter;}previous.connect(noiseGain);noiseGain.connect(ctx.destination);
  noiseSource=source;noiseVariation=1;updateNoiseGain();source.start();
