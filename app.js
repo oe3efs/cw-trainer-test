@@ -80,7 +80,7 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
   const banner=$('updateBanner'),apply=$('applyUpdate'),message=$('updateText');
   const offer=reg=>{
     if(!reg.waiting||!navigator.serviceWorker.controller)return;
-    message.textContent='Eine neue Testversion wurde heruntergeladen. Du kannst sie jetzt laden.';
+    message.textContent='Eine neue Testversion ist verfügbar.';
     banner.classList.remove('hidden');
     apply.onclick=()=>{
       if(playing||readActive){
