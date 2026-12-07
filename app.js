@@ -65,7 +65,7 @@ function playNext(myToken){if(myToken!==token||!playing||paused)return;
  if(e.tone){const start=audioEnd,end=start+e.duration,o=ctx.createOscillator(),g=ctx.createGain(),r=Math.min(.005,e.duration/3);
  o.type='sine';o.frequency.value=settings.tone;o.connect(g);g.connect(cwMasterGain);
  const up=new Float32Array(33),down=new Float32Array(33);for(let i=0;i<33;i++){up[i]=(1-Math.cos(Math.PI*i/32))/2;down[i]=1-up[i];}
- g.gain.setValueCurveAtTime(up,start,r);g.gain.setValueAtTime(1,end-r);g.gain.setValueCurveAtTime(down,end-r,r);
+ g.gain.setValueAtTime(0,start);for(let i=1;i<=32;i++)g.gain.linearRampToValueAtTime(up[i],start+r*i/32);g.gain.setValueAtTime(1,end-r);for(let i=1;i<=32;i++)g.gain.linearRampToValueAtTime(down[i],end-r+r*i/32);
  const n={osc:o,gain:g,start};scheduled.push(n);o.onended=()=>{o.disconnect();g.disconnect();scheduled=scheduled.filter(x=>x!==n);};o.start(start);o.stop(end);}
  audioEnd+=e.duration;}
  if(cursor>=events.length&&now>=audioEnd){complete();return;}
