@@ -1,5 +1,5 @@
-const CACHE='cw-trainer-test-v1-94';
-const ASSETS=['./','./index.html','./app-v194.js','./manifest.webmanifest','./icon.png'];
+const CACHE='cw-trainer-test-v1-95';
+const ASSETS=['./','./index.html','./app-v195.js','./manifest.webmanifest','./icon.png'];
 const inScope=url=>{const u=new URL(url);return u.origin===self.location.origin&&u.pathname.startsWith(new URL(self.registration.scope).pathname);};
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})))));});
 self.addEventListener('message',e=>{if(e.data&&e.data.type==='SKIP_WAITING')self.skipWaiting();});
