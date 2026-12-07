@@ -1,13 +1,13 @@
 'use strict';
 const SEQ=['K','M','U','R','E','S','N','A','P','T','L','W','I','.','J','Z','=','F','O','Y',',','V','G','5','/','Q','9','2','H','3','8','B','?','4','7','C','1','D','6','0','X'];
 const CODE={A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..','0':'-----','1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.','.':'.-.-.-',',':'--..--','?':'..--..','/':'-..-.','=':'-...-'};
-const ids=['startLesson','endLesson','count','lengthMode','charWpm','effWpm','tone','gapMode','delay','prosigns','readCharGap','readWordGap','readRate','readBeep','cwVolume'];const $=id=>document.getElementById(id);let noiseSource=null,noiseGain=null,noiseTimer=null,noiseEnabled=false,noiseVariation=1;let ctx=null,osc=null,gain=null,cwMasterGain=null,groups=[],events=[],cursor=0,offset=0,startedAt=0,timer=null,playing=false,paused=false,done=false,token=0,completed=0,settings=null;
+const ids=['startLesson','endLesson','count','lengthMode','charWpm','effWpm','tone','gapMode','delay','prosigns','readCharGap','readWordGap','readRate','readBeep','cwVolume'];const $=id=>document.getElementById(id);let noiseSource=null,noiseGain=null,noiseTimer=null,noiseEnabled=false,noiseVariation=1;let scheduled=[],audioEnd=0,markers=[];let ctx=null,osc=null,gain=null,cwMasterGain=null,groups=[],events=[],cursor=0,offset=0,startedAt=0,timer=null,playing=false,paused=false,done=false,token=0,completed=0,settings=null;
 const excluded=()=>[...document.querySelectorAll('#exclusions input:checked')].map(e=>e.value);
 function alphabet(){let first=+$('startLesson').value,last=+$('endLesson').value;if(first<1||last>40||first>last)return [];return SEQ.slice(first===1?0:first,last+1).filter(c=>!excluded().includes(c));}
 function updateAlphabet(){$('alphabet').textContent=alphabet().join(' ')||'–';}
 function save(){const obj={};ids.forEach(id=>obj[id]=$(id).type==='checkbox'?$(id).checked:$(id).value);obj.excluded=excluded();obj.noiseEnabled=noiseEnabled;try{localStorage.setItem('cw-mobile-test-settings',JSON.stringify(obj));}catch(e){}}
 function load(){try{const x=JSON.parse(localStorage.getItem('cw-mobile-test-settings')||'{}');ids.forEach(id=>{if(x[id]!==undefined){if($(id).type==='checkbox')$(id).checked=!!x[id];else $(id).value=x[id];}});document.querySelectorAll('#exclusions input').forEach(e=>e.checked=(x.excluded||[]).includes(e.value));noiseEnabled=!!x.noiseEnabled;}catch(e){}updateNoiseUI();updateAlphabet();}
-function setCwVolume(){const v=Math.max(0,Math.min(100,Number($('cwVolume').value)||0));$('cwVolumeValue').textContent=v+' %';if(cwMasterGain&&ctx)cwMasterGain.gain.setTargetAtTime(v/100,ctx.currentTime,0.012);}
+function setCwVolume(){const v=Math.max(0,Math.min(100,Number($('cwVolume').value)||0));$('cwVolumeValue').textContent=v+' %';if(cwMasterGain&&ctx)cwMasterGain.gain.setTargetAtTime(v/500,ctx.currentTime,0.012);}
 function updateNoiseUI(){const v=Number($('noiseVolume').value);$('noiseVolumeValue').textContent=v+' %';$('noiseToggle').textContent=noiseEnabled?'Rauschen: Ein':'Rauschen: Aus';$('noiseToggle').setAttribute('aria-pressed',String(noiseEnabled));$('noiseToggle').classList.toggle('primary',noiseEnabled);updateNoiseGain();}
 function updateNoiseGain(){if(!noiseGain||!ctx)return;const v=Math.max(0,Math.min(100,Number($('noiseVolume').value)||0));noiseGain.gain.setTargetAtTime((v/100)*0.20*noiseVariation,ctx.currentTime,.07);}
 function stopNoise(){if(noiseTimer!==null){clearInterval(noiseTimer);noiseTimer=null;}if(noiseSource){try{noiseSource.stop();}catch(e){}try{noiseSource.disconnect();}catch(e){}noiseSource=null;}if(noiseGain){try{noiseGain.disconnect();}catch(e){}noiseGain=null;}}
@@ -30,7 +30,7 @@ function makeEvents(s){const dot=1.2/s.char;const ratio=s.char/s.eff;const extra
  groups.forEach((group,index)=>{if(index>0)gap(wordGap);ev.push({duration:0,tone:false,groupStart:index});for(let i=0;i<group.length;i++)addTone(ev,CODE[group[i]],dot,letterGap,i<group.length-1?letterGap:0);ev.push({duration:0,tone:false,complete:index+1});});if(s.prosigns){gap(.65);addTone(ev,'.-.-.',dot,0,0);}return ev;}
 function setStatus(msg){$('status').textContent=msg;}
 function controls(){if(typeof updateReadControls==='function')updateReadControls();$('pause').disabled=!playing;$('pause').textContent=paused?'▶ Fortsetzen':'⏸ Pause';$('repeat').disabled=!groups.length;$('show').disabled=!groups.length;}
-function stopAudio(){if(timer){clearTimeout(timer);timer=null;}if(osc){try{osc.stop();}catch(e){}try{osc.disconnect();}catch(e){}osc=null;}if(gain){try{gain.disconnect();}catch(e){}gain=null;}}
+function stopAudio(){if(timer!==null){clearTimeout(timer);timer=null;}if(ctx){const t=ctx.currentTime;for(const n of scheduled){try{if(n.start>t){n.osc.stop(t);}else{n.gain.gain.cancelAndHoldAtTime(t);n.gain.gain.linearRampToValueAtTime(0,t+.005);n.osc.stop(t+.005);}}catch(e){try{n.osc.stop(t);}catch(e){}}}}scheduled=[];markers=[];audioEnd=0;}
 function stop(){stopReading();token++;stopAudio();stopNoise();playing=false;paused=false;controls();}
 function reveal(){if(!groups.length)return;$('solution').textContent=groups.join('  ').replace(/((?:\S+\s+){6})/g,'$1\n');}
 function complete(){stop();done=true;completed=groups.length;$('counter').textContent=`${completed} / ${groups.length}`;$('bar').style.width='100%';setStatus('Übung abgeschlossen');reveal();updateReadControls();}
@@ -53,11 +53,26 @@ function resumeFromGroup(){
  events=intro.concat(events.slice(start));
  cursor=0;
 }
-function playNext(myToken){if(myToken!==token||!playing||paused)return;if(cursor>=events.length){complete();return;}const e=events[cursor++];if(e.complete){completed=e.complete;progress();playNext(myToken);return;}if(e.duration<=0){playNext(myToken);return;}const now=ctx.currentTime;startedAt=now;offset=e.duration; if(e.tone){osc=ctx.createOscillator();gain=ctx.createGain();osc.type='sine';osc.frequency.value=settings.tone;osc.connect(gain);gain.connect(cwMasterGain);const ramp=Math.min(.004,e.duration/3);gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(1,now+ramp);gain.gain.setValueAtTime(1,now+e.duration-ramp);gain.gain.linearRampToValueAtTime(0,now+e.duration);osc.start(now);osc.stop(now+e.duration);}
- timer=setTimeout(()=>{timer=null;if(osc){try{osc.disconnect();}catch(e){}osc=null;}if(gain){try{gain.disconnect();}catch(e){}gain=null;}playNext(myToken);},e.duration*1000);}
-async function begin(reuse=false){let s;try{s=reuse?settings:config();if(!s)throw Error('Bitte zuerst eine Übung starten.');}catch(e){setStatus(e.message);return;}stop();settings=s;if(!reuse)groups=generate(s);events=makeEvents(s);cursor=0;completed=0;done=false;progress();$('solution').textContent='Die Zeichen erscheinen nach Abschluss der Übung.';updateReadControls();save();try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();if(!cwMasterGain){cwMasterGain=ctx.createGain();cwMasterGain.connect(ctx.destination);}setCwVolume();}catch(e){setStatus('Audio konnte nicht gestartet werden.');return;}playing=true;paused=false;startNoise();controls();setStatus('CW-Ausgabe läuft');const myToken=token;playNext(myToken);}
-function pauseResume(){if(!playing)return;if(!paused){paused=true;stopNoise();if(timer){clearTimeout(timer);timer=null;}if(osc){try{osc.stop();}catch(e){}try{osc.disconnect();}catch(e){}osc=null;}if(gain){try{gain.disconnect();}catch(e){}gain=null;} // aktuelle Einheit wird bei Fortsetzen vollständig erneut gesendet
- cursor=Math.max(0,cursor-1);setStatus('Pausiert');}else{resumeFromGroup();paused=false;startNoise();setStatus('CW-Ausgabe läuft – VVV = und Gruppe erneut');playNext(token);}controls();}
+function playNext(myToken){if(myToken!==token||!playing||paused)return;
+ if(!audioEnd)audioEnd=ctx.currentTime+.08;
+ const tick=()=>{if(myToken!==token||!playing||paused)return;
+ const now=ctx.currentTime;
+ while(markers.length&&markers[0].time<=now){completed=markers.shift().complete;progress();}
+ if(cursor<events.length&&audioEnd<now)audioEnd=now+.02;
+ while(cursor<events.length&&audioEnd<now+.6){const e=events[cursor++];
+ if(e.complete){markers.push({time:audioEnd,complete:e.complete});continue;}
+ if(e.duration<=0)continue;
+ if(e.tone){const start=audioEnd,end=start+e.duration,o=ctx.createOscillator(),g=ctx.createGain(),r=Math.min(.005,e.duration/3);
+ o.type='sine';o.frequency.value=settings.tone;o.connect(g);g.connect(cwMasterGain);
+ const up=new Float32Array(33),down=new Float32Array(33);for(let i=0;i<33;i++){up[i]=(1-Math.cos(Math.PI*i/32))/2;down[i]=1-up[i];}
+ g.gain.setValueCurveAtTime(up,start,r);g.gain.setValueAtTime(1,end-r);g.gain.setValueCurveAtTime(down,end-r,r);
+ const n={osc:o,gain:g,start};scheduled.push(n);o.onended=()=>{o.disconnect();g.disconnect();scheduled=scheduled.filter(x=>x!==n);};o.start(start);o.stop(end);}
+ audioEnd+=e.duration;}
+ if(cursor>=events.length&&now>=audioEnd){complete();return;}
+ timer=setTimeout(tick,25);
+ };tick();}
+async function begin(reuse=false){let s;try{s=reuse?settings:config();if(!s)throw Error('Bitte zuerst eine Übung starten.');}catch(e){setStatus(e.message);return;}stop();settings=s;if(!reuse)groups=generate(s);events=makeEvents(s);cursor=0;completed=0;done=false;progress();$('solution').textContent='Die Zeichen erscheinen nach Abschluss der Übung.';updateReadControls();save();try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();if(!cwMasterGain){cwMasterGain=ctx.createGain();cwMasterGain.gain.value=0;cwMasterGain.connect(ctx.destination);}setCwVolume();}catch(e){setStatus('Audio konnte nicht gestartet werden.');return;}playing=true;paused=false;startNoise();controls();setStatus('CW-Ausgabe läuft');const myToken=token;playNext(myToken);}
+function pauseResume(){if(!playing)return;if(!paused){paused=true;while(markers.length&&markers[0].time<=ctx.currentTime){completed=markers.shift().complete;progress();}stopAudio();stopNoise();setStatus('Pausiert');}else{resumeFromGroup();paused=false;startNoise();setStatus('CW-Ausgabe läuft – VVV = und Gruppe erneut');playNext(token);}controls();}
 $('start').addEventListener('click',()=>begin(false));$('repeat').addEventListener('click',()=>begin(true));$('pause').addEventListener('click',pauseResume);$('show').addEventListener('click',()=>{reveal();setStatus(playing?'Lösung vorzeitig angezeigt':done?'Übung abgeschlossen':'Lösung angezeigt');});document.querySelectorAll('input,select').forEach(e=>e.addEventListener('change',()=>{updateAlphabet();save();}));
 $('cwVolume').addEventListener('input',()=>{setCwVolume();save();});
 $('noiseToggle').addEventListener('click',()=>{noiseEnabled=!noiseEnabled;updateNoiseUI();if(playing&&!paused)startNoise();else stopNoise();save();});
